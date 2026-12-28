@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ma Valise Ski - Triable</title>
+    <!-- On charge SortableJS pour le Drag & Drop tactile/souris -->
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+    <style>
+        :root { --primary: #2980b9; --bg: #f0f4f8; --danger: #e74c3c; --success: #27ae60; --dark: #2c3e50; }
+        body { font-family: 'Segoe UI', sans-serif; background-color: var(--bg); color: #333; padding: 10px; margin: 0; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 25px rgba(0,0,0,0.1); }
+        
+        header { position: sticky; top: 0; background: white; padding: 10px 0; z-index: 1000; border-bottom: 2px solid #eee; margin-bottom: 15px; }
+        h1 { text-align: center; color: var(--dark); margin: 0; font-size: 20px; }
+        
+        .progress-info { text-align: center; font-size: 13px; color: #7f8c8d; margin-top: 10px; font-weight: bold; }
+        .progress-container { background: #eee; border-radius: 20px; height: 12px; overflow: hidden; margin-top: 5px; }
+        #progress-bar { background: linear-gradient(90deg, var(--success), #2ecc71); height: 100%; width: 0%; transition: width 0.4s; }
+
+        .add-form { background: #f9f9f9; padding: 12px; border-radius: 10px; margin-bottom: 20px; border: 1px dashed #bbb; }
+        .form-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .add-form input, .add-form select { padding: 10px; border: 1px solid #ddd; border-radius: 6px; flex: 1; font-size: 14px; }
+        .add-form button { background: var(--primary); color: white; border: none; padding: 10px; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; }
+
+        .category-block { margin-top: 20px; border: 1px solid #eee; border-radius: 8px; overflow: hidden; }
+        .category-title { background: var(--dark); color: white; padding: 10px 12px; font-weight: bold; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+        
+        /* Style des items */
+        .item { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px; border-bottom: 1px solid #f2f2f2; background: white; touch-action: manipulation; }
+        .item.not-needed { opacity: 0.3; background: #fcfcfc; }
+        .item-info { display: flex; align-items: center; flex: 1; cursor: pointer; }
+        .item-name { margin-left: 10px; font-size: 15px; }
+        .packed-text { text-decoration: line-through; color: #95a5a6; }
+
+        /* Poignée de déplacement */
+        .drag-handle { cursor: grab; color: #ccc; padding: 0 10px 0 5px; font-size: 20px; user-select: none; }
+        .drag-handle:active { cursor: grabbing; }
+
+        .controls { display: flex; align-items: center; gap: 8px; }
+        .btn-needed { cursor: pointer; font-size: 9px; padding: 6px 8px; border-radius: 4px; border: 1px solid #ccc; background: white; font-weight: bold; min-width: 70px; }
+        .btn-needed.inactive { background: #95a5a6; color: white; border-color: #95a5a6; }
+        .btn-delete { color: #ddd; cursor: pointer; font-size: 18px; padding-left: 5px; }
+
+        input[type="checkbox"] { width: 24px; height: 24px; cursor: pointer; accent-color: var(--success); }
+        
+        .footer-actions { margin-top: 30px; text-align: center; padding: 20px; background: #f9f9f9; border-radius: 10px; display: flex; flex-direction: column; gap: 10px; }
+        .reset-btn { background: #fff; color: #7f8c8d; border: 1px solid #ccc; padding: 12px 20px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; }
+        .hard-reset { border-color: var(--danger); color: var(--danger); }
+
+        /* Animation pendant le drag */
+        .sortable-ghost { opacity: 0.4; background: #ebf5fb; }
+        .sortable-chosen { background: #fff; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <h1>⛷️ Ma Valise Ski</h1>
+        <div class="progress-info" id="item-count">0 / 0 emballés</div>
+        <div class="progress-container">
+            <div id="progress-bar"></div>
+        </div>
+    </header>
+
+    <div class="add-form">
+        <div class="form-row">
+            <input type="text" id="new-item-name" placeholder="Ajouter un objet...">
+            <select id="new-item-cat">
+                <option value="VALISE">VALISE</option>
+                <option value="SAC A DOS">SAC A DOS</option>
+                <option value="COURSES">COURSES</option>
+                <option value="VOITURE">VOITURE</option>
+            </select>
+        </div>
+        <button onclick="addItem()">＋ Ajouter cet objet</button>
+    </div>
+
+    <div id="list-container"></div>
+
+    <div class="footer-actions">
+        <button class="reset-btn" onclick="resetProgressOnly()">♻️ Vider la valise (Garder mes objets)</button>
+        <button class="reset-btn hard-reset" onclick="factoryReset()">⚠️ RESET TOTAL (Usine)</button>
+    </div>
+</div>
+
+<script>
+    const STORAGE_KEY = 'skiListVTriable';
+
+    const defaultData = [
+{ id: 1, name: "Caméra 360", cat: "VALISE", needed: true, packed: false },
+{ id: 2, name: "Drone", cat: "VALISE", needed: true, packed: false },
+{ id: 3, name: "Multiprise", cat: "VALISE", needed: true, packed: false },
+{ id: 4, name: "Stedycam / trépied photo", cat: "VALISE", needed: true, packed: false },
+{ id: 5, name: "Cicatryl", cat: "VALISE", needed: true, packed: false },
+{ id: 6, name: "Coupe ongles", cat: "VALISE", needed: true, packed: false },
+{ id: 7, name: "Diprosone", cat: "VALISE", needed: true, packed: false },
+{ id: 8, name: "Doliprane", cat: "VALISE", needed: true, packed: false },
+{ id: 9, name: "Gaviscon", cat: "VALISE", needed: true, packed: false },
+{ id: 10, name: "Melatonine", cat: "VALISE", needed: true, packed: false },
+{ id: 11, name: "Pansements", cat: "VALISE", needed: true, packed: false },
+{ id: 12, name: "Patch chauffant", cat: "VALISE", needed: true, packed: false },
+{ id: 13, name: "Spasfon lyoc", cat: "VALISE", needed: true, packed: false },
+{ id: 14, name: "Vitamine C", cat: "VALISE", needed: true, packed: false },
+{ id: 15, name: "Maillot de bain", cat: "VALISE", needed: true, packed: false },
+{ id: 16, name: "polos", cat: "VALISE", needed: true, packed: false },
+{ id: 17, name: "tee shirts", cat: "VALISE", needed: true, packed: false },
+{ id: 18, name: "Bouillottes", cat: "VALISE", needed: true, packed: false },
+{ id: 19, name: "Brosse à dents", cat: "VALISE", needed: true, packed: false },
+{ id: 20, name: "Casque Tao + 2 visières ", cat: "VALISE", needed: true, packed: false },
+{ id: 21, name: "Chaufferettes", cat: "VALISE", needed: true, packed: false },
+{ id: 22, name: "Fire stick", cat: "VALISE", needed: true, packed: false },
+{ id: 23, name: "Jeux", cat: "VALISE", needed: true, packed: false },
+{ id: 24, name: "Luge", cat: "VALISE", needed: true, packed: false },
+{ id: 25, name: "Mouchoirs", cat: "VALISE", needed: true, packed: false },
+{ id: 26, name: "Oreiller Tao", cat: "VALISE", needed: true, packed: false },
+{ id: 27, name: "Savon", cat: "VALISE", needed: true, packed: false },
+{ id: 28, name: "Shampoing", cat: "VALISE", needed: true, packed: false },
+{ id: 29, name: "Timbres", cat: "VALISE", needed: true, packed: false },
+{ id: 30, name: "Tongues", cat: "VALISE", needed: true, packed: false },
+{ id: 31, name: "Torchons", cat: "VALISE", needed: true, packed: false },
+{ id: 32, name: "1 - Gants", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 33, name: "2 - Masque", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 34, name: "3 - Bonnet", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 35, name: "4 - Cache cou", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 36, name: "5 - sur pantalon", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 37, name: "6 - paire de chaussettes ski", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 38, name: "Bouteille Eau 50 cl", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 39, name: "Crème solaire 50 + baume à lèvres + crème peau", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 40, name: "Powerbank", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 41, name: "Stick lèvres", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 42, name: "Support téléphone", cat: "SAC A DOS", needed: true, packed: false },
+{ id: 43, name: "Appareil Croque Mr", cat: "COURSES", needed: true, packed: false },
+{ id: 44, name: "Auto cuiseur", cat: "COURSES", needed: true, packed: false },
+{ id: 45, name: "Balance (purée, crêpes etc)", cat: "COURSES", needed: true, packed: false },
+{ id: 46, name: "Boîtes alimentaires", cat: "COURSES", needed: true, packed: false },
+{ id: 47, name: "Bouilloire", cat: "COURSES", needed: true, packed: false },
+{ id: 48, name: "Capsules lave vaisselle", cat: "COURSES", needed: true, packed: false },
+{ id: 49, name: "Céréales (Trésor chocolat au lait)", cat: "COURSES", needed: true, packed: false },
+{ id: 50, name: "Chocolat (poudre et solide)", cat: "COURSES", needed: true, packed: false },
+{ id: 51, name: "Compotes", cat: "COURSES", needed: true, packed: false },
+{ id: 52, name: "Confit de canard", cat: "COURSES", needed: true, packed: false },
+{ id: 53, name: "Crêpes : Farine", cat: "COURSES", needed: true, packed: false },
+{ id: 54, name: "Crêpes : lait 1 L", cat: "COURSES", needed: true, packed: false },
+{ id: 55, name: "Crêpes : Rhum", cat: "COURSES", needed: true, packed: false },
+{ id: 56, name: "Éponge", cat: "COURSES", needed: true, packed: false },
+{ id: 57, name: "Film plastique", cat: "COURSES", needed: true, packed: false },
+{ id: 58, name: "Gants vaisselle", cat: "COURSES", needed: true, packed: false },
+{ id: 59, name: "Gouter", cat: "COURSES", needed: true, packed: false },
+{ id: 60, name: "Huile", cat: "COURSES", needed: true, packed: false },
+{ id: 61, name: "Ketchup", cat: "COURSES", needed: true, packed: false },
+{ id: 62, name: "Kit burritos", cat: "COURSES", needed: true, packed: false },
+{ id: 63, name: "Lait (6 L si pas de crêpes)", cat: "COURSES", needed: true, packed: false },
+{ id: 64, name: "Nutella 1 petit pot", cat: "COURSES", needed: true, packed: false },
+{ id: 65, name: "Oeufs", cat: "COURSES", needed: true, packed: false },
+{ id: 66, name: "Pain de mie", cat: "COURSES", needed: true, packed: false },
+{ id: 67, name: "Papier toilette", cat: "COURSES", needed: true, packed: false },
+{ id: 68, name: "Pâtes", cat: "COURSES", needed: true, packed: false },
+{ id: 69, name: "Pâtés", cat: "COURSES", needed: true, packed: false },
+{ id: 70, name: "Pâtes : Sauce bolo/pesto", cat: "COURSES", needed: true, packed: false },
+{ id: 71, name: "Pâtes Chinoises", cat: "COURSES", needed: true, packed: false },
+{ id: 72, name: "Pomme de terre", cat: "COURSES", needed: true, packed: false },
+{ id: 73, name: "Produit vaisselle", cat: "COURSES", needed: true, packed: false },
+{ id: 74, name: "Purée (350 eau 400 lait)", cat: "COURSES", needed: true, packed: false },
+{ id: 75, name: "Riz", cat: "COURSES", needed: true, packed: false },
+{ id: 76, name: "Riz : vinaigre", cat: "COURSES", needed: true, packed: false },
+{ id: 77, name: "Sac poubelle 50 L", cat: "COURSES", needed: true, packed: false },
+{ id: 78, name: "Sauce de soja", cat: "COURSES", needed: true, packed: false },
+{ id: 79, name: "Sel", cat: "COURSES", needed: true, packed: false },
+{ id: 80, name: "Sirop", cat: "COURSES", needed: true, packed: false },
+{ id: 81, name: "Sopalin", cat: "COURSES", needed: true, packed: false },
+{ id: 82, name: "Sucre", cat: "COURSES", needed: true, packed: false },
+{ id: 83, name: "Thé", cat: "COURSES", needed: true, packed: false },
+{ id: 84, name: "Vin", cat: "COURSES", needed: true, packed: false },
+{ id: 85, name: "Câble téléphone voiture", cat: "VOITURE", needed: true, packed: false },
+{ id: 86, name: "Chaînes voiture", cat: "VOITURE", needed: true, packed: false },
+{ id: 87, name: "Écouteurs", cat: "VOITURE", needed: true, packed: false },
+{ id: 88, name: "Lunettes de soleil", cat: "VOITURE", needed: true, packed: false },
+{ id: 89, name: "Starter batterie voiture", cat: "VOITURE", needed: true, packed: false }
+    ];
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultData;
+
+    function render() {
+        const container = document.getElementById('list-container');
+        container.innerHTML = '';
+        
+        const categories = [...new Set(state.map(i => i.cat))];
+        
+        categories.forEach(cat => {
+            const block = document.createElement('div');
+            block.className = 'category-block';
+            
+            const title = document.createElement('div');
+            title.className = 'category-title';
+            title.innerText = cat;
+            block.appendChild(title);
+
+            // Container pour les items de cette catégorie
+            const itemsList = document.createElement('div');
+            itemsList.className = 'sortable-list';
+            itemsList.dataset.category = cat;
+
+            const catItems = state.filter(i => i.cat === cat);
+            catItems.forEach(item => {
+                const itemDiv = document.createElement('div');
+                itemDiv.className = `item ${item.needed ? '' : 'not-needed'}`;
+                itemDiv.dataset.id = item.id;
+                
+                itemDiv.innerHTML = `
+                    <div class="drag-handle">⠿</div>
+                    <div class="item-info" onclick="togglePackedById(${item.id})">
+                        <input type="checkbox" ${item.packed ? 'checked' : ''} ${!item.needed ? 'disabled' : ''}>
+                        <span class="item-name ${item.packed && item.needed ? 'packed-text' : ''}">${item.name}</span>
+                    </div>
+                    <div class="controls">
+                        <button class="btn-needed ${item.needed ? '' : 'inactive'}" onclick="toggleNeededById(${item.id})">
+                            ${item.needed ? 'UTILE' : 'NON'}
+                        </button>
+                        <span class="btn-delete" onclick="deleteItemById(${item.id})">✕</span>
+                    </div>
+                `;
+                itemsList.appendChild(itemDiv);
+            });
+
+            block.appendChild(itemsList);
+            container.appendChild(block);
+
+            // Initialiser le Drag & Drop pour ce container
+            new Sortable(itemsList, {
+                handle: '.drag-handle',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                onEnd: function() {
+                    reorderState();
+                }
+            });
+        });
+        updateProgress();
+        save();
+    }
+
+    // Réorganise le tableau 'state' en fonction de l'ordre visuel (DOM)
+    function reorderState() {
+        const newState = [];
+        const lists = document.querySelectorAll('.sortable-list');
+        
+        lists.forEach(list => {
+            const itemDivs = list.querySelectorAll('.item');
+            itemDivs.forEach(div => {
+                const id = parseInt(div.dataset.id);
+                const item = state.find(i => i.id === id);
+                if (item) newState.push(item);
+            });
+        });
+        
+        state = newState;
+        save();
+        updateProgress();
+    }
+
+    function addItem() {
+        const name = document.getElementById('new-item-name');
+        const cat = document.getElementById('new-item-cat');
+        if (!name.value.trim()) return;
+
+        const newItem = {
+            id: Date.now(), // ID unique basé sur le temps
+            name: name.value.trim(),
+            cat: cat.value,
+            needed: true,
+            packed: false
+        };
+
+        state.push(newItem);
+        name.value = "";
+        render();
+    }
+
+    function togglePackedById(id) {
+        const item = state.find(i => i.id === id);
+        if (item && item.needed) {
+            item.packed = !item.packed;
+            render();
+        }
+    }
+
+    function toggleNeededById(id) {
+        const item = state.find(i => i.id === id);
+        if (item) {
+            item.needed = !item.needed;
+            if (!item.needed) item.packed = false;
+            render();
+        }
+    }
+
+    function deleteItemById(id) {
+        state = state.filter(i => i.id !== id);
+        render();
+    }
+
+    function updateProgress() {
+        const needed = state.filter(i => i.needed);
+        const packed = needed.filter(i => i.packed);
+        const percent = needed.length > 0 ? (packed.length / needed.length) * 100 : 0;
+        document.getElementById('progress-bar').style.width = percent + '%';
+        document.getElementById('item-count').innerText = `${packed.length} / ${needed.length} OBJETS`;
+    }
+
+    function save() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function resetProgressOnly() {
+        if(confirm("Décocher tous les objets ?")) {
+            state.forEach(i => { i.packed = false; i.needed = true; });
+            render();
+        }
+    }
+
+    function factoryReset() {
+        if(confirm("RESET TOTAL : Supprimer tous vos ajouts et l'ordre personnalisé ?")) {
+            localStorage.removeItem(STORAGE_KEY);
+            location.reload();
+        }
+    }
+
+    render();
+</script>
+
+</body>
+</html>
